@@ -30,6 +30,12 @@ class DatabaseSeeder extends Seeder
         $notes = $ben->ownedDocuments()->create(['title' => 'Weekly notes']);
         $notes->members()->attach($alice, ['role' => DocumentRole::Editor]);
 
-        $carmen->ownedDocuments()->create(['title' => 'Reading list']);
+        $reading = $carmen->ownedDocuments()->create(['title' => 'Reading list']);
+
+        // starter text: each file holds one Yjs update (base64), made with the same editor schema
+        foreach ([$launch, $offsite, $notes, $reading] as $document) {
+            $file = database_path('seeders/documents/'.str($document->title)->slug().'.yjs');
+            $document->updates()->create(['payload' => trim(file_get_contents($file))]);
+        }
     }
 }

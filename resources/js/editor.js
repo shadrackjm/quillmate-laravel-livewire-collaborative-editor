@@ -1,32 +1,69 @@
 import { Editor } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
+import Collaboration from '@tiptap/extension-collaboration';
 import { Placeholder } from '@tiptap/extensions';
+import StarterKit from '@tiptap/starter-kit';
+import { fromBase64, toBase64 } from 'lib0/buffer';
+import * as Y from 'yjs';
 
 // The text editor on a document's page. Livewire renders the page around it; this Alpine component owns the editor.
 document.addEventListener('alpine:init', () => {
-    window.Alpine.data('documentEditor', ({ editable }) => {
-        // kept outside Alpine's data on purpose: Tiptap must not be wrapped in Alpine's reactive proxy
+    window.Alpine.data('documentEditor', ({ editable, updates }) => {
+        // kept outside Alpine's data on purpose: Tiptap and Yjs must not be wrapped in Alpine's reactive proxy
         let editor;
+        let ydoc;
+        let pending = []; // local changes waiting to be sent
+        let timer = null;
 
         return {
             // which toolbar buttons are switched on where the cursor is
             active: {},
 
             init() {
+                // the shared document: Yjs keeps the text, Tiptap only shows and edits it
+                ydoc = new Y.Doc();
+
+                // rebuild the text from every saved change
+                for (const update of updates) {
+                    Y.applyUpdate(ydoc, fromBase64(update), 'server');
+                }
+
+                // every change typed here becomes a small binary "update": collect them, send them together
+                ydoc.on('update', (update, origin) => {
+                    if (origin === 'server') return; // it came from the server: nothing to send back
+
+                    pending.push(update);
+                    timer ??= setTimeout(() => this.send(), 250);
+                });
+
                 editor = new Editor({
                     element: this.$refs.editor,
                     editable,
                     extensions: [
-                        StarterKit,
+                        // Yjs brings its own undo history, so the starter kit's is switched off; and opening a document must not change it
+                        StarterKit.configure({ undoRedo: false, trailingNode: false }),
                         Placeholder.configure({ placeholder: 'Start writing…' }),
+                        Collaboration.configure({ document: ydoc }),
                     ],
                     editorProps: { attributes: { class: 'quill-text' } },
-                    onTransaction: () => this.refreshToolbar(),
+                    onTransaction: ({ editor }) => this.refreshToolbar(editor),
                 });
             },
 
+            // merge the waiting updates into one and give it to Livewire's saveUpdate method
+            send() {
+                timer = null;
+                if (pending.length === 0) return;
+
+                const update = Y.mergeUpdates(pending);
+                pending = [];
+
+                this.$wire.saveUpdate(toBase64(update));
+            },
+
             destroy() {
+                this.send();
                 editor?.destroy();
+                ydoc?.destroy();
             },
 
             // toolbar buttons call a Tiptap command, e.g. run('toggleBold') or run('toggleHeading', { level: 1 })
@@ -34,7 +71,7 @@ document.addEventListener('alpine:init', () => {
                 editor.chain().focus()[command](options).run();
             },
 
-            refreshToolbar() {
+            refreshToolbar(editor) {
                 this.active = {
                     bold: editor.isActive('bold'),
                     italic: editor.isActive('italic'),

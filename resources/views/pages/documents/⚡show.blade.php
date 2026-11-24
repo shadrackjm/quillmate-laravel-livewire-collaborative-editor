@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\SaveDocumentUpdate;
 use App\Models\Document;
+use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -26,6 +28,21 @@ new #[Title('Document')] class extends Component {
 
         $this->document->update(['title' => $this->title]);
     }
+
+    // the saved changes, oldest first, for the editor to rebuild the text (read once, when the page loads)
+    public function savedUpdates(): array
+    {
+        return $this->document->updates()->orderBy('id')->pluck('payload')->all();
+    }
+
+    // the editor sends every change here; nothing on the page needs to re-render, so Livewire skips rendering
+    #[Renderless]
+    public function saveUpdate(string $update, SaveDocumentUpdate $saveDocumentUpdate): void
+    {
+        $this->authorize('update', $this->document);
+
+        $saveDocumentUpdate->handle($this->document, auth()->user(), $update);
+    }
 };
 ?>
 
@@ -44,7 +61,10 @@ new #[Title('Document')] class extends Component {
     <flux:error name="title" />
 
     {{-- Livewire leaves this part alone when it updates the page: the editor manages its own HTML --}}
-    <div wire:ignore x-data="documentEditor({ editable: @js(auth()->user()->can('update', $document)) })">
+    <div wire:ignore x-data="documentEditor({
+        editable: @js(auth()->user()->can('update', $document)),
+        updates: @js($this->savedUpdates()),
+    })">
         <div class="sticky top-0 z-10 mb-4 flex flex-wrap gap-1 border-b border-zinc-200 bg-white py-2 dark:border-zinc-700 dark:bg-zinc-800">
             <flux:button size="sm" variant="ghost" icon="bold" x-on:click="run('toggleBold')" x-bind:class="active.bold && 'bg-mint/25'" :aria-label="__('Bold')" />
             <flux:button size="sm" variant="ghost" icon="italic" x-on:click="run('toggleItalic')" x-bind:class="active.italic && 'bg-mint/25'" :aria-label="__('Italic')" />
