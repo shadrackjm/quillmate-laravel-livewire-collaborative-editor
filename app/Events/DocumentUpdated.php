@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\Document;
+use App\Models\DocumentUpdate;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -13,16 +14,25 @@ class DocumentUpdated implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets;
 
-    public function __construct(public Document $document, public string $update) {}
+    // Reverb accepts messages of about 10 KB (REVERB_MAX_REQUEST_SIZE); keep well below it
+    public const MAX_INLINE_BYTES = 8_000;
+
+    public function __construct(public Document $document, public DocumentUpdate $update) {}
 
     public function broadcastOn(): array
     {
         return [new PrivateChannel("documents.{$this->document->id}")];
     }
 
-    // send only the change itself, not the whole document model
+    // the change's number, and the change itself when it is small (typing);
+    // a big one (a long paste) goes without it, and the browsers fetch it from the server
     public function broadcastWith(): array
     {
-        return ['update' => $this->update];
+        $payload = $this->update->payload;
+
+        return [
+            'id' => $this->update->id,
+            'update' => strlen($payload) <= self::MAX_INLINE_BYTES ? $payload : null,
+        ];
     }
 }

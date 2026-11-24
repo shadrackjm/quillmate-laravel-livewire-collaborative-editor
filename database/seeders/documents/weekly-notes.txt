@@ -1,0 +1,9 @@
+Monday
+
+Shipped the new sign-up page. Conversion is up 12% in the first two days.
+
+Next
+
+Fix the slow search on the dashboard
+
+Plan the beta with Alice

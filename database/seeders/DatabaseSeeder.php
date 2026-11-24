@@ -34,8 +34,9 @@ class DatabaseSeeder extends Seeder
 
         // starter text: each file holds one Yjs update (base64), made with the same editor schema
         foreach ([$launch, $offsite, $notes, $reading] as $document) {
-            $file = database_path('seeders/documents/'.str($document->title)->slug().'.yjs');
-            $document->updates()->create(['payload' => trim(file_get_contents($file))]);
+            $file = database_path('seeders/documents/'.str($document->title)->slug());
+            $document->updates()->create(['payload' => trim(file_get_contents("{$file}.yjs"))]);
+            $document->update(['content_text' => trim(file_get_contents("{$file}.txt"))]);
         }
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\CompactDocument;
 use App\Actions\SaveDocumentUpdate;
 use App\Enums\DocumentRole;
 use App\Events\AccessChanged;
@@ -8,6 +9,7 @@ use App\Models\Document;
 use App\Models\User;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
@@ -119,19 +121,46 @@ new #[Title('Document')] class extends Component {
         $this->people = collect($this->people)->reject(fn ($person) => $person['id'] === $user['id'])->values()->all();
     }
 
-    // the saved changes, oldest first, for the editor to rebuild the text (read once, when the page loads)
-    public function savedUpdates(): array
+    // the saved changes with their numbers, oldest first, for the editor to rebuild the text
+    public function savedUpdates(int $afterId = 0): array
     {
-        return $this->document->updates()->orderBy('id')->pluck('payload')->all();
+        return $this->document->updates()->where('id', '>', $afterId)->orderBy('id')->get(['id', 'payload'])->toArray();
+    }
+
+    // the editor asks for what it missed: after reconnecting, or for a change too big to broadcast
+    #[Renderless]
+    public function updatesAfter(int $id): array
+    {
+        $this->authorize('view', $this->document);
+
+        return $this->savedUpdates($id);
+    }
+
+    // many small rows become one; the browser sends the whole text as a single Yjs update
+    #[Renderless]
+    public function compact(string $state, int $upToId, CompactDocument $compactDocument): void
+    {
+        $this->authorize('update', $this->document);
+
+        $compactDocument->handle($this->document, $state, $upToId);
+    }
+
+    // the plain-text copy for search and previews
+    #[Renderless]
+    public function saveText(string $text): void
+    {
+        $this->authorize('update', $this->document);
+
+        $this->document->update(['content_text' => Str::limit($text, 100_000, '')]);
     }
 
     // the editor sends every change here; nothing on the page needs to re-render, so Livewire skips rendering
     #[Renderless]
-    public function saveUpdate(string $update, SaveDocumentUpdate $saveDocumentUpdate): void
+    public function saveUpdate(string $update, SaveDocumentUpdate $saveDocumentUpdate): int
     {
         $this->authorize('update', $this->document);
 
-        $saveDocumentUpdate->handle($this->document, auth()->user(), $update);
+        return $saveDocumentUpdate->handle($this->document, auth()->user(), $update)->id;
     }
 };
 ?>
@@ -178,6 +207,10 @@ new #[Title('Document')] class extends Component {
         editable: @js(auth()->user()->can('update', $document)),
         updates: @js($this->savedUpdates()),
     })">
+        <div x-show="!online" x-cloak class="mb-3">
+            <flux:callout icon="signal-slash" color="amber" :heading="__('You are offline. Keep writing: your changes are kept and sync when you are back.')" />
+        </div>
+
         <div x-show="editable" class="sticky top-0 z-10 mb-4 flex flex-wrap gap-1 border-b border-zinc-200 bg-white py-2 dark:border-zinc-700 dark:bg-zinc-800">
             <flux:button size="sm" variant="ghost" icon="bold" x-on:click="run('toggleBold')" x-bind:class="active.bold && 'bg-mint/25'" :aria-label="__('Bold')" />
             <flux:button size="sm" variant="ghost" icon="italic" x-on:click="run('toggleItalic')" x-bind:class="active.italic && 'bg-mint/25'" :aria-label="__('Italic')" />

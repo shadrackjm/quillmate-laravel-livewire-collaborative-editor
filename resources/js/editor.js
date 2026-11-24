@@ -16,6 +16,9 @@ document.addEventListener('alpine:init', () => {
         let awareness;
         let pending = []; // local changes waiting to be sent
         let timer = null;
+        let textTimer = null;
+        let lastId = 0; // the newest saved change we have
+        let wasOffline = false;
 
         return {
             // which toolbar buttons are switched on where the cursor is
@@ -24,13 +27,19 @@ document.addEventListener('alpine:init', () => {
             // false for viewers: no toolbar, and the text can't be changed
             editable,
 
+            // the connection to Reverb is up
+            online: true,
+
             init() {
                 // the shared document: Yjs keeps the text, Tiptap only shows and edits it
                 ydoc = new Y.Doc();
 
                 // rebuild the text from every saved change
-                for (const update of updates) {
-                    Y.applyUpdate(ydoc, fromBase64(update), 'server');
+                this.apply(updates);
+
+                // many small rows: replace them with one (only Yjs can merge them, so the browser does it)
+                if (this.editable && updates.length > 50) {
+                    this.$wire.compact(toBase64(Y.encodeStateAsUpdate(ydoc)), lastId);
                 }
 
                 // every change typed here becomes a small binary "update": collect them, send them together
@@ -39,12 +48,19 @@ document.addEventListener('alpine:init', () => {
 
                     pending.push(update);
                     timer ??= setTimeout(() => this.send(), 250);
+
+                    // a readable copy for search, a moment after the typing stops
+                    clearTimeout(textTimer);
+                    textTimer = setTimeout(() => this.$wire.saveText(editor.getText()), 2000);
                 });
 
                 // changes from everyone else arrive through Reverb and go straight into the shared document
                 window.Echo.private(`documents.${id}`)
                     .listen('DocumentUpdated', (event) => {
-                        Y.applyUpdate(ydoc, fromBase64(event.update), 'server');
+                        // a big change arrives without its bytes: fetch it
+                        if (event.update === null) return this.pull();
+
+                        this.apply([{ id: event.id, payload: event.update }]);
                     })
                     // the owner changed what we may do: follow it right away, without a refresh
                     .listen('AccessChanged', (event) => {
@@ -55,6 +71,19 @@ document.addEventListener('alpine:init', () => {
                         editor.setEditable(this.editable);
                         this.$wire.$refresh(); // the title box and the "View only" badge follow
                     });
+
+                // the connection to Reverb drops (no network, a laptop wakes up) and comes back
+                window.Echo.connector.pusher.connection.bind('state_change', ({ current }) => {
+                    this.online = current === 'connected';
+                    if (!this.online) wasOffline = true;
+                    else this.resync();
+                });
+                // the browser knows about the network first
+                window.addEventListener('offline', () => { this.online = false; wasOffline = true; });
+                window.addEventListener('online', () => {
+                    this.online = window.Echo.connector.pusher.connection.state === 'connected';
+                    this.resync();
+                });
 
                 // cursors: "awareness" is Yjs's list of who is here and where their cursor is. It is not saved:
                 // it goes straight from browser to browser over the presence channel (Echo "whisper")
@@ -91,19 +120,49 @@ document.addEventListener('alpine:init', () => {
                 });
             },
 
+            // saved changes from the server; applying one we already have changes nothing
+            apply(rows) {
+                for (const { id, payload } of rows) {
+                    Y.applyUpdate(ydoc, fromBase64(payload), 'server');
+                    lastId = Math.max(lastId, id);
+                }
+            },
+
+            // ask the server for every change after the newest one we have
+            async pull() {
+                this.apply(await this.$wire.updatesAfter(lastId));
+            },
+
+            // back online: get what others wrote, then send everything we have. The parts the server already
+            // has change nothing; the parts typed offline are new. Yjs merges both without conflicts.
+            async resync() {
+                if (!navigator.onLine) return;
+                await this.pull();
+
+                if (wasOffline && this.editable) {
+                    pending = [];
+                    this.$wire.saveUpdate(toBase64(Y.encodeStateAsUpdate(ydoc)));
+                }
+                wasOffline = false;
+            },
+
             // merge the waiting updates into one and give it to Livewire's saveUpdate method
             send() {
                 timer = null;
-                if (pending.length === 0) return;
+                if (pending.length === 0 || !this.online) return; // offline: resync sends it all later
 
                 const update = Y.mergeUpdates(pending);
                 pending = [];
 
-                this.$wire.saveUpdate(toBase64(update));
+                // saveUpdate answers with the saved change's number; no answer means it was not saved
+                this.$wire.saveUpdate(toBase64(update))
+                    .then((id) => { if (!id) wasOffline = true; })
+                    .catch(() => { wasOffline = true; });
             },
 
             destroy() {
                 this.send();
+                clearTimeout(textTimer);
                 window.Echo.leave(`documents.${id}`);
                 window.Echo.leave(`documents.${id}.people`);
                 awareness?.destroy();

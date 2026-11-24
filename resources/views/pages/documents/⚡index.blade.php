@@ -26,7 +26,9 @@ new #[Title('Documents')] class extends Component {
             ->visibleTo($user)
             ->when($this->show === 'mine', fn ($query) => $query->where('owner_id', $user->id))
             ->when($this->show === 'shared', fn ($query) => $query->where('owner_id', '!=', $user->id))
-            ->when($this->search !== '', fn ($query) => $query->where('title', 'like', "%{$this->search}%"))
+            ->when($this->search !== '', fn ($query) => $query->where(fn ($query) => $query
+                ->where('title', 'like', "%{$this->search}%")
+                ->orWhere('content_text', 'like', "%{$this->search}%")))
             ->with('owner')
             ->latest('updated_at')
             ->get();
@@ -94,6 +96,9 @@ new #[Title('Documents')] class extends Component {
                                 <flux:icon.document-text class="size-5 text-zinc-400" />
                                 {{ $document->title }}
                             </a>
+                            @if ($document->content_text)
+                                <flux:text class="ms-8 mt-1 max-w-md truncate">{{ Str::limit($document->content_text, 90) }}</flux:text>
+                            @endif
                         </flux:table.cell>
                         <flux:table.cell>
                             @if ($document->owner_id === auth()->id())

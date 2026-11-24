@@ -27,7 +27,7 @@ class SaveDocumentUpdate
         $document->touch(); // "last edited" on the dashboard
 
         // everyone else with the document open gets the change; the sender already has it
-        broadcast(new DocumentUpdated($document, $update))->toOthers();
+        broadcast(new DocumentUpdated($document, $saved))->toOthers();
 
         return $saved;
     }

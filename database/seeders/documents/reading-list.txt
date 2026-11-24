@@ -1,0 +1,5 @@
+Designing Data-Intensive Applications
+
+Refactoring UI
+
+The Pragmatic Programmer

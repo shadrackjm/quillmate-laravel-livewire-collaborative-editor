@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['title'])]
+#[Fillable(['title', 'content_text'])]
 class Document extends Model
 {
     /** @use HasFactory<DocumentFactory> */
