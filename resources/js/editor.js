@@ -21,6 +21,9 @@ document.addEventListener('alpine:init', () => {
             // which toolbar buttons are switched on where the cursor is
             active: {},
 
+            // false for viewers: no toolbar, and the text can't be changed
+            editable,
+
             init() {
                 // the shared document: Yjs keeps the text, Tiptap only shows and edits it
                 ydoc = new Y.Doc();
@@ -39,9 +42,19 @@ document.addEventListener('alpine:init', () => {
                 });
 
                 // changes from everyone else arrive through Reverb and go straight into the shared document
-                window.Echo.private(`documents.${id}`).listen('DocumentUpdated', (event) => {
-                    Y.applyUpdate(ydoc, fromBase64(event.update), 'server');
-                });
+                window.Echo.private(`documents.${id}`)
+                    .listen('DocumentUpdated', (event) => {
+                        Y.applyUpdate(ydoc, fromBase64(event.update), 'server');
+                    })
+                    // the owner changed what we may do: follow it right away, without a refresh
+                    .listen('AccessChanged', (event) => {
+                        if (event.user !== me.id) return;
+                        if (event.role === null) return window.Livewire.navigate('/dashboard');
+
+                        this.editable = event.role !== 'viewer';
+                        editor.setEditable(this.editable);
+                        this.$wire.$refresh(); // the title box and the "View only" badge follow
+                    });
 
                 // cursors: "awareness" is Yjs's list of who is here and where their cursor is. It is not saved:
                 // it goes straight from browser to browser over the presence channel (Echo "whisper")
@@ -65,7 +78,7 @@ document.addEventListener('alpine:init', () => {
 
                 editor = new Editor({
                     element: this.$refs.editor,
-                    editable,
+                    editable: this.editable,
                     extensions: [
                         // Yjs brings its own undo history, so the starter kit's is switched off; and opening a document must not change it
                         StarterKit.configure({ undoRedo: false, trailingNode: false }),
