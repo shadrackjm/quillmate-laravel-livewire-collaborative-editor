@@ -43,7 +43,20 @@ new #[Title('Document')] class extends Component {
 
     <flux:error name="title" />
 
-    <div class="rounded-xl border border-dashed border-zinc-300 p-12 text-center dark:border-zinc-600">
-        <flux:text>{{ __('The editor goes here.') }}</flux:text>
+    {{-- Livewire leaves this part alone when it updates the page: the editor manages its own HTML --}}
+    <div wire:ignore x-data="documentEditor({ editable: @js(auth()->user()->can('update', $document)) })">
+        <div class="sticky top-0 z-10 mb-4 flex flex-wrap gap-1 border-b border-zinc-200 bg-white py-2 dark:border-zinc-700 dark:bg-zinc-800">
+            <flux:button size="sm" variant="ghost" icon="bold" x-on:click="run('toggleBold')" x-bind:class="active.bold && 'bg-mint/25'" :aria-label="__('Bold')" />
+            <flux:button size="sm" variant="ghost" icon="italic" x-on:click="run('toggleItalic')" x-bind:class="active.italic && 'bg-mint/25'" :aria-label="__('Italic')" />
+            <flux:button size="sm" variant="ghost" icon="strikethrough" x-on:click="run('toggleStrike')" x-bind:class="active.strike && 'bg-mint/25'" :aria-label="__('Strikethrough')" />
+            <flux:separator vertical class="mx-1 my-1" />
+            <flux:button size="sm" variant="ghost" icon="h1" x-on:click="run('toggleHeading', { level: 1 })" x-bind:class="active.h1 && 'bg-mint/25'" :aria-label="__('Heading 1')" />
+            <flux:button size="sm" variant="ghost" icon="h2" x-on:click="run('toggleHeading', { level: 2 })" x-bind:class="active.h2 && 'bg-mint/25'" :aria-label="__('Heading 2')" />
+            <flux:separator vertical class="mx-1 my-1" />
+            <flux:button size="sm" variant="ghost" icon="list-bullet" x-on:click="run('toggleBulletList')" x-bind:class="active.bulletList && 'bg-mint/25'" :aria-label="__('Bulleted list')" />
+            <flux:button size="sm" variant="ghost" icon="numbered-list" x-on:click="run('toggleOrderedList')" x-bind:class="active.orderedList && 'bg-mint/25'" :aria-label="__('Numbered list')" />
+        </div>
+
+        <div x-ref="editor"></div>
     </div>
 </div>

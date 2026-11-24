@@ -66,3 +66,22 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* the document text inside the editor */
+.quill-text {
+    @apply min-h-[60vh] text-lg leading-relaxed text-zinc-800 outline-none dark:text-zinc-100;
+
+    & > * + * { @apply mt-3; }
+    & h1 { @apply text-3xl font-bold; }
+    & h2 { @apply text-2xl font-semibold; }
+    & ul { @apply list-disc ps-6; }
+    & ol { @apply list-decimal ps-6; }
+    & blockquote { @apply border-s-4 border-mint ps-4 italic; }
+    & code { @apply rounded bg-zinc-100 px-1 font-mono text-base dark:bg-zinc-700; }
+
+    /* the grey "Start writing…" hint in an empty document */
+    & p.is-editor-empty:first-child::before {
+        content: attr(data-placeholder);
+        @apply pointer-events-none float-start h-0 text-zinc-400;
+    }
+}
