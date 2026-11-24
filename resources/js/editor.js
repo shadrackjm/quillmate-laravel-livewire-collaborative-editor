@@ -7,7 +7,7 @@ import * as Y from 'yjs';
 
 // The text editor on a document's page. Livewire renders the page around it; this Alpine component owns the editor.
 document.addEventListener('alpine:init', () => {
-    window.Alpine.data('documentEditor', ({ editable, updates }) => {
+    window.Alpine.data('documentEditor', ({ id, editable, updates }) => {
         // kept outside Alpine's data on purpose: Tiptap and Yjs must not be wrapped in Alpine's reactive proxy
         let editor;
         let ydoc;
@@ -33,6 +33,11 @@ document.addEventListener('alpine:init', () => {
 
                     pending.push(update);
                     timer ??= setTimeout(() => this.send(), 250);
+                });
+
+                // changes from everyone else arrive through Reverb and go straight into the shared document
+                window.Echo.private(`documents.${id}`).listen('DocumentUpdated', (event) => {
+                    Y.applyUpdate(ydoc, fromBase64(event.update), 'server');
                 });
 
                 editor = new Editor({
@@ -62,6 +67,7 @@ document.addEventListener('alpine:init', () => {
 
             destroy() {
                 this.send();
+                window.Echo.leave(`documents.${id}`);
                 editor?.destroy();
                 ydoc?.destroy();
             },

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Events\DocumentUpdated;
 use App\Models\Document;
 use App\Models\DocumentUpdate;
 use App\Models\User;
@@ -24,6 +25,9 @@ class SaveDocumentUpdate
         $saved = $document->updates()->create(['user_id' => $user->id, 'payload' => $update]);
 
         $document->touch(); // "last edited" on the dashboard
+
+        // everyone else with the document open gets the change; the sender already has it
+        broadcast(new DocumentUpdated($document, $update))->toOthers();
 
         return $saved;
     }

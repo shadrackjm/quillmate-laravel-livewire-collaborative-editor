@@ -62,6 +62,7 @@ new #[Title('Document')] class extends Component {
 
     {{-- Livewire leaves this part alone when it updates the page: the editor manages its own HTML --}}
     <div wire:ignore x-data="documentEditor({
+        id: @js($document->id),
         editable: @js(auth()->user()->can('update', $document)),
         updates: @js($this->savedUpdates()),
     })">
