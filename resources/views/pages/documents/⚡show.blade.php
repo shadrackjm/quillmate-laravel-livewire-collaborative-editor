@@ -2,6 +2,7 @@
 
 use App\Actions\SaveDocumentUpdate;
 use App\Models\Document;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -11,6 +12,9 @@ new #[Title('Document')] class extends Component {
     public Document $document;
 
     public string $title = '';
+
+    // everyone who has this document open right now (filled by the presence channel)
+    public array $people = [];
 
     public function mount(Document $document): void
     {
@@ -27,6 +31,25 @@ new #[Title('Document')] class extends Component {
         $this->validate(['title' => ['required', 'string', 'max:120']]);
 
         $this->document->update(['title' => $this->title]);
+    }
+
+    // Livewire joins the presence channel for us: "here" lists who is already in, then people join and leave
+    #[On('echo-presence:documents.{document.id}.people,here')]
+    public function here(array $users): void
+    {
+        $this->people = $users;
+    }
+
+    #[On('echo-presence:documents.{document.id}.people,joining')]
+    public function joining(array $user): void
+    {
+        $this->people = collect($this->people)->reject(fn ($person) => $person['id'] === $user['id'])->push($user)->values()->all();
+    }
+
+    #[On('echo-presence:documents.{document.id}.people,leaving')]
+    public function leaving(array $user): void
+    {
+        $this->people = collect($this->people)->reject(fn ($person) => $person['id'] === $user['id'])->values()->all();
     }
 
     // the saved changes, oldest first, for the editor to rebuild the text (read once, when the page loads)
@@ -56,6 +79,17 @@ new #[Title('Document')] class extends Component {
             aria-label="{{ __('Title') }}"
             class="w-full bg-transparent text-3xl font-semibold text-zinc-900 outline-none dark:text-white"
         />
+
+        {{-- who's here --}}
+        <div class="flex -space-x-2">
+            @foreach ($people as $person)
+                <flux:tooltip :content="$person['name']" wire:key="person-{{ $person['id'] }}">
+                    <span class="flex size-9 items-center justify-center rounded-full text-sm font-semibold text-white ring-2 ring-white dark:ring-zinc-800" style="background-color: {{ $person['color'] }}">
+                        {{ $person['initials'] }}
+                    </span>
+                </flux:tooltip>
+            @endforeach
+        </div>
     </div>
 
     <flux:error name="title" />
@@ -63,6 +97,7 @@ new #[Title('Document')] class extends Component {
     {{-- Livewire leaves this part alone when it updates the page: the editor manages its own HTML --}}
     <div wire:ignore x-data="documentEditor({
         id: @js($document->id),
+        me: @js(auth()->user()->presence()),
         editable: @js(auth()->user()->can('update', $document)),
         updates: @js($this->savedUpdates()),
     })">

@@ -85,3 +85,14 @@ select:focus[data-flux-control] {
         @apply pointer-events-none float-start h-0 text-zinc-400;
     }
 }
+
+/* other people's cursors: a thin line in their colour with their name on top */
+.collaboration-carets__caret {
+    @apply pointer-events-none relative -mx-px border-x;
+    word-break: normal;
+}
+
+.collaboration-carets__label {
+    @apply absolute -top-5 -left-px rounded-md px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-white select-none;
+    font-style: normal;
+}

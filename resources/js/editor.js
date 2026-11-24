@@ -1,16 +1,19 @@
 import { Editor } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { Placeholder } from '@tiptap/extensions';
 import StarterKit from '@tiptap/starter-kit';
 import { fromBase64, toBase64 } from 'lib0/buffer';
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
 // The text editor on a document's page. Livewire renders the page around it; this Alpine component owns the editor.
 document.addEventListener('alpine:init', () => {
-    window.Alpine.data('documentEditor', ({ id, editable, updates }) => {
+    window.Alpine.data('documentEditor', ({ id, me, editable, updates }) => {
         // kept outside Alpine's data on purpose: Tiptap and Yjs must not be wrapped in Alpine's reactive proxy
         let editor;
         let ydoc;
+        let awareness;
         let pending = []; // local changes waiting to be sent
         let timer = null;
 
@@ -40,6 +43,26 @@ document.addEventListener('alpine:init', () => {
                     Y.applyUpdate(ydoc, fromBase64(event.update), 'server');
                 });
 
+                // cursors: "awareness" is Yjs's list of who is here and where their cursor is. It is not saved:
+                // it goes straight from browser to browser over the presence channel (Echo "whisper")
+                awareness = new Awareness(ydoc);
+                const people = window.Echo.join(`documents.${id}.people`);
+                const share = (clients) => people.whisper('awareness', { update: toBase64(encodeAwarenessUpdate(awareness, clients)) });
+
+                awareness.on('update', ({ added, updated, removed }, origin) => {
+                    if (origin !== 'remote') share([...added, ...updated, ...removed]);
+                });
+                people.listenForWhisper('awareness', (event) => {
+                    applyAwarenessUpdate(awareness, fromBase64(event.update), 'remote');
+                });
+                // someone opened the document: show them where our cursor is
+                people.joining(() => share([ydoc.clientID]));
+                // someone closed it: remove their cursor
+                people.leaving((user) => {
+                    const gone = [...awareness.getStates()].filter(([, state]) => state.user?.id === user.id).map(([clientId]) => clientId);
+                    removeAwarenessStates(awareness, gone, 'remote');
+                });
+
                 editor = new Editor({
                     element: this.$refs.editor,
                     editable,
@@ -48,6 +71,7 @@ document.addEventListener('alpine:init', () => {
                         StarterKit.configure({ undoRedo: false, trailingNode: false }),
                         Placeholder.configure({ placeholder: 'Start writing…' }),
                         Collaboration.configure({ document: ydoc }),
+                        CollaborationCaret.configure({ provider: { awareness }, user: me }),
                     ],
                     editorProps: { attributes: { class: 'quill-text' } },
                     onTransaction: ({ editor }) => this.refreshToolbar(editor),
@@ -68,6 +92,8 @@ document.addEventListener('alpine:init', () => {
             destroy() {
                 this.send();
                 window.Echo.leave(`documents.${id}`);
+                window.Echo.leave(`documents.${id}.people`);
+                awareness?.destroy();
                 editor?.destroy();
                 ydoc?.destroy();
             },

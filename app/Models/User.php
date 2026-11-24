@@ -62,6 +62,20 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             : $initials;
     }
 
+    // each person's colour for their avatar and their cursor in the editor
+    public function color(): string
+    {
+        $colors = ['#e11d48', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#16a34a'];
+
+        return $colors[($this->id - 1) % count($colors)];
+    }
+
+    // what other people in the same document may see about this person
+    public function presence(): array
+    {
+        return ['id' => $this->id, 'name' => $this->name, 'initials' => $this->initials(), 'color' => $this->color()];
+    }
+
     // documents this person created
     public function ownedDocuments(): HasMany
     {
