@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\DocumentRole;
 use Database\Factories\DocumentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +33,15 @@ class Document extends Model
     public function updates(): HasMany
     {
         return $this->hasMany(DocumentUpdate::class);
+    }
+
+    // Document::visibleTo($user): the documents this person owns, plus the ones shared with them
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where('owner_id', $user->id)
+            ->orWhereHas('members', fn (Builder $query) => $query->whereKey($user->id)));
     }
 
     // what this person may do here: owner, editor, viewer, or null (no access)
